@@ -2,7 +2,7 @@
 
 Detect, decode, and scrub invisible Unicode watermarks, canary traps, Bidi overrides, and mixed-script homoglyphs — 100% locally in your browser.
 
-Working demo: https://peter-stewart.com/projects/CanaryScan
+Working demo: https://peter-stewart.com/projects/CanaryScan.html
 
 ## Threat Model & Why It Matters
 
