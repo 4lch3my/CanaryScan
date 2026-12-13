@@ -1,0 +1,2363 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CanaryScan — Invisible Watermark &amp; Homoglyph Scanner</title>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+    <style>
+        *, *::before, *::after {
+            box-sizing: border-box;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            background-color: #08090c;
+            color: #f3f4f6;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            line-height: 1.5;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+
+        body {
+            position: relative;
+        }
+
+        canvas {
+            display: block;
+            vertical-align: middle;
+        }
+
+        button, input, textarea {
+            font-family: inherit;
+            font-feature-settings: inherit;
+            font-variation-settings: inherit;
+            color: inherit;
+        }
+
+        button {
+            cursor: pointer;
+        }
+
+        /* Signature Floating Dots Canvas & Vignette (exact peter-stewart.com) */
+        #dotsCanvas {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 0;
+        }
+
+        .vignette {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 0;
+            pointer-events: none;
+            background: radial-gradient(circle at 50% 50%, transparent 20%, rgba(8, 9, 12, 0.55) 100%);
+        }
+
+        /* Top Navigation Bar (exact peter-stewart.com) */
+        .site-header {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            z-index: 20;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 1.5rem;
+        }
+
+        @media (min-width: 640px) {
+            .site-header {
+                padding: 2rem 3rem;
+            }
+        }
+
+        .logo-ps {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.875rem;
+            line-height: 1.25rem;
+            letter-spacing: -0.025em;
+            color: rgb(161 161 170);
+            background: transparent;
+            border: none;
+            padding: 0;
+            margin: 0;
+            transition: color 150ms cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .logo-ps:hover {
+            color: #ffffff;
+        }
+
+        .logo-ps:focus {
+            outline: none;
+        }
+
+        /* Main 100vh Stage */
+        .main-stage {
+            position: relative;
+            z-index: 10;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 1.5rem;
+        }
+
+        .stage-wrapper {
+            width: 100%;
+            max-width: 36rem;
+            margin: 0 auto;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .tool-heading {
+            text-align: center;
+            margin-bottom: 1rem;
+            user-select: none;
+            flex-shrink: 0;
+        }
+
+        .tool-title {
+            margin: 0;
+            font-size: clamp(1.75rem, 3.2vw, 2.35rem);
+            font-weight: 300;
+            line-height: 1.15;
+            letter-spacing: -0.025em;
+            color: #f5f5f7;
+        }
+
+        .tool-subtitle {
+            margin: 0.35rem 0 0;
+            font-size: clamp(0.85rem, 1.3vw, 0.95rem);
+            font-weight: 300;
+            color: #94a3b8;
+            letter-spacing: 0.03em;
+        }
+
+        /* Localized frosted glass backdrop with locked dimensions across tab switches */
+        .frosted-card {
+            width: 100%;
+            max-width: 36rem;
+            height: 33.5rem;
+            max-height: calc(100vh - 11.5rem);
+            min-height: 22rem;
+            margin: 0 auto;
+            text-align: left;
+            background: rgba(8, 8, 11, 0.65);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(255, 255, 255, 0.07);
+            border-radius: 14px;
+            padding: 1.75rem 2rem;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        @media (max-width: 639px) {
+            .main-stage {
+                padding: 1rem;
+            }
+
+            .frosted-card {
+                padding: 1.25rem 1.25rem;
+                max-height: calc(100vh - 9.5rem);
+            }
+
+            .tool-heading {
+                margin-bottom: 0.75rem;
+            }
+        }
+
+        /* Card Header Bar */
+        .card-topbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 1rem;
+            padding-bottom: 0.875rem;
+            margin-bottom: 1.125rem;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            flex-shrink: 0;
+        }
+
+        .mode-tabs {
+            display: flex;
+            align-items: center;
+            gap: 1.25rem;
+        }
+
+        .mode-tab {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.8125rem;
+            letter-spacing: 0.02em;
+            color: #7d8597;
+            background: transparent;
+            border: none;
+            padding: 0;
+            position: relative;
+            transition: color 0.25s ease;
+        }
+
+        .mode-tab:focus {
+            outline: none;
+        }
+
+        .mode-tab:hover,
+        .mode-tab.active {
+            color: #f3f4f6;
+        }
+
+        .mode-tab::after {
+            content: '';
+            position: absolute;
+            left: 0;
+            bottom: -4px;
+            width: 100%;
+            height: 1px;
+            background-color: #f3f4f6;
+            transform: scaleX(0);
+            transform-origin: right;
+            transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .mode-tab.active::after,
+        .mode-tab:hover::after {
+            transform: scaleX(1);
+            transform-origin: left;
+        }
+
+        /* Stacked Fixed-Bounds Tab Body & Crossfade Panels */
+        .card-body {
+            position: relative;
+            flex: 1;
+            min-height: 0;
+        }
+
+        .tab-panel {
+            position: absolute;
+            inset: 0;
+            overflow-y: auto;
+            overscroll-behavior: contain;
+            padding-right: 0.25rem;
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+            filter: blur(6px);
+            transform: translateY(4px) scale(0.99);
+            transition: opacity 0.3s cubic-bezier(0.16, 1, 0.3, 1),
+                        filter 0.3s cubic-bezier(0.16, 1, 0.3, 1),
+                        transform 0.3s cubic-bezier(0.16, 1, 0.3, 1),
+                        visibility 0.3s linear;
+            will-change: opacity, filter, transform;
+            scrollbar-width: thin;
+            scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+        }
+
+        .tab-panel.active {
+            opacity: 1;
+            visibility: visible;
+            pointer-events: auto;
+            filter: blur(0px);
+            transform: translateY(0) scale(1);
+        }
+
+        .tab-panel::-webkit-scrollbar {
+            width: 5px;
+        }
+
+        .tab-panel::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        .tab-panel::-webkit-scrollbar-thumb {
+            background-color: rgba(255, 255, 255, 0.16);
+            border-radius: 9999px;
+        }
+
+        .tab-panel::-webkit-scrollbar-thumb:hover {
+            background-color: rgba(255, 255, 255, 0.3);
+        }
+
+        /* Form Fields & Controls */
+        .field-group {
+            margin-bottom: 0.85rem;
+        }
+
+        .field-label-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+            margin-bottom: 0.45rem;
+        }
+
+        .field-label {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 11px;
+            letter-spacing: 0.04em;
+            text-transform: lowercase;
+            color: #94a3b8;
+            user-select: none;
+        }
+
+        .field-meta {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 11px;
+            color: #71717a;
+            user-select: none;
+        }
+
+        .field-actions {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+
+        .inline-link-btn {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 11px;
+            color: #a1a1aa;
+            background: transparent;
+            border: none;
+            padding: 0;
+            transition: color 0.2s ease;
+        }
+
+        .inline-link-btn:hover {
+            color: #f4f4f5;
+        }
+
+        .inline-link-btn:focus {
+            outline: none;
+        }
+
+        .file-input-hidden {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            padding: 0;
+            margin: -1px;
+            overflow: hidden;
+            clip: rect(0, 0, 0, 0);
+            white-space: nowrap;
+            border: 0;
+        }
+
+        .glass-textarea {
+            width: 100%;
+            background: rgba(255, 255, 255, 0.025);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 10px;
+            color: #f3f4f6;
+            font-size: 0.84375rem;
+            font-weight: 300;
+            line-height: 1.5;
+            padding: 0.7rem 0.85rem;
+            min-height: 5.5rem;
+            resize: vertical;
+            transition: border-color 0.2s ease, background-color 0.2s ease;
+            user-select: text;
+            -webkit-user-select: text;
+        }
+
+        .glass-textarea::placeholder {
+            color: #52525b;
+        }
+
+        .glass-textarea:focus {
+            outline: none;
+            border-color: rgba(255, 255, 255, 0.24);
+            background: rgba(255, 255, 255, 0.035);
+        }
+
+        .glass-textarea.is-dragover {
+            border-color: rgba(255, 255, 255, 0.35);
+            background: rgba(255, 255, 255, 0.05);
+        }
+
+        .input-stats-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-top: 0.35rem;
+        }
+
+        /* Monochrome Option Checkboxes */
+        .options-box {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem 1rem;
+            padding: 0.55rem 0.75rem;
+            margin-bottom: 0.9rem;
+            border: 1px solid rgba(255, 255, 255, 0.07);
+            background: rgba(255, 255, 255, 0.02);
+            border-radius: 9px;
+        }
+
+        .option-toggle {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            cursor: pointer;
+            font-size: 0.78125rem;
+            font-weight: 300;
+            color: #d4d4d8;
+            user-select: none;
+        }
+
+        .option-toggle input[type="checkbox"] {
+            appearance: none;
+            -webkit-appearance: none;
+            width: 14px;
+            height: 14px;
+            border-radius: 4px;
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            background: rgba(255, 255, 255, 0.03);
+            display: inline-grid;
+            place-content: center;
+            cursor: pointer;
+            transition: border-color 0.2s ease, background-color 0.2s ease;
+            margin: 0;
+            flex-shrink: 0;
+        }
+
+        .option-toggle input[type="checkbox"]::before {
+            content: '';
+            width: 8px;
+            height: 8px;
+            border-radius: 2px;
+            transform: scale(0);
+            transition: transform 0.14s ease;
+            background-color: #f4f4f5;
+        }
+
+        .option-toggle input[type="checkbox"]:checked {
+            border-color: rgba(255, 255, 255, 0.42);
+            background: rgba(255, 255, 255, 0.12);
+        }
+
+        .option-toggle input[type="checkbox"]:checked::before {
+            transform: scale(1);
+        }
+
+        .option-toggle input[type="checkbox"]:focus-visible {
+            outline: 1px solid rgba(255, 255, 255, 0.35);
+            outline-offset: 2px;
+        }
+
+        /* Buttons (exact peter-stewart.com Accept/Decline aesthetic) */
+        .action-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+            margin-top: 0.15rem;
+        }
+
+        .btn-primary {
+            padding: 0.55rem 1.05rem;
+            border-radius: 8px;
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            color: #f4f4f5;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75rem;
+            letter-spacing: 0.02em;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            transition: background-color 0.2s ease, border-color 0.2s ease, opacity 0.2s ease;
+        }
+
+        .btn-primary:hover:not(:disabled) {
+            background: rgba(255, 255, 255, 0.18);
+            border-color: rgba(255, 255, 255, 0.24);
+        }
+
+        .btn-primary:disabled {
+            opacity: 0.38;
+            cursor: not-allowed;
+        }
+
+        .btn-primary:focus {
+            outline: none;
+        }
+
+        .btn-ghost {
+            padding: 0.5rem 0.9rem;
+            border-radius: 8px;
+            background: transparent;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            color: #a1a1aa;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75rem;
+            letter-spacing: 0.02em;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+            transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+        }
+
+        .btn-ghost:hover {
+            background: rgba(255, 255, 255, 0.05);
+            color: #f4f4f5;
+            border-color: rgba(255, 255, 255, 0.15);
+        }
+
+        .btn-ghost:focus {
+            outline: none;
+        }
+
+        /* Status Line & Result Panels */
+        .status-line {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 11.5px;
+            color: #94a3b8;
+            min-height: 1.1em;
+        }
+
+        .status-line.is-success {
+            color: #34d399;
+        }
+
+        .status-line.is-warning {
+            color: #fbbf24;
+        }
+
+        .status-line.is-error {
+            color: #f87171;
+        }
+
+        .result-box {
+            margin-top: 0.95rem;
+            padding: 0.9rem 1rem;
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0.025);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .result-box.is-success {
+            border-color: rgba(16, 185, 129, 0.28);
+        }
+
+        .result-box.is-warning {
+            border-color: rgba(245, 158, 11, 0.28);
+        }
+
+        .result-box.is-danger {
+            border-color: rgba(248, 113, 113, 0.32);
+        }
+
+        .result-header {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem;
+            margin-bottom: 0.65rem;
+        }
+
+        .result-badges {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.4rem;
+        }
+
+        .tag-badge {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10px;
+            color: #a1a1aa;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 4px;
+            padding: 0.15rem 0.4rem;
+        }
+
+        .tag-badge.is-verified {
+            color: #34d399;
+            border-color: rgba(16, 185, 129, 0.28);
+        }
+
+        .tag-badge.is-warn {
+            color: #fbbf24;
+            border-color: rgba(245, 158, 11, 0.32);
+        }
+
+        .tag-badge.is-danger {
+            color: #f87171;
+            border-color: rgba(248, 113, 113, 0.35);
+        }
+
+        .meta-warning {
+            margin: 0 0 0.7rem;
+            padding: 0.55rem 0.75rem;
+            border-radius: 8px;
+            border: 1px solid rgba(248, 113, 113, 0.32);
+            background: rgba(248, 113, 113, 0.06);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 11px;
+            color: #fecaca;
+            word-break: break-word;
+        }
+
+        /* Annotated Token Preview */
+        .annotated-box {
+            margin: 0 0 0.75rem;
+            padding: 0.7rem 0.8rem;
+            border-radius: 8px;
+            background: rgba(8, 9, 12, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.78125rem;
+            line-height: 1.65;
+            color: #e4e4e7;
+            white-space: pre-wrap;
+            word-break: break-word;
+            max-height: 7.5rem;
+            overflow-y: auto;
+            user-select: text;
+            -webkit-user-select: text;
+            scrollbar-width: thin;
+            scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+        }
+
+        .annotated-box::-webkit-scrollbar,
+        .inspect-list::-webkit-scrollbar {
+            width: 5px;
+        }
+
+        .annotated-box::-webkit-scrollbar-thumb,
+        .inspect-list::-webkit-scrollbar-thumb {
+            background-color: rgba(255, 255, 255, 0.16);
+            border-radius: 9999px;
+        }
+
+        .tok-pill {
+            display: inline-block;
+            padding: 0 0.3rem;
+            margin: 0 1px;
+            border-radius: 4px;
+            font-size: 10.5px;
+            line-height: 1.45;
+            vertical-align: baseline;
+            border: 1px solid transparent;
+        }
+
+        .tok-critical {
+            color: #fca5a5;
+            background: rgba(248, 113, 113, 0.14);
+            border-color: rgba(248, 113, 113, 0.35);
+        }
+
+        .tok-high {
+            color: #fcd34d;
+            background: rgba(245, 158, 11, 0.14);
+            border-color: rgba(245, 158, 11, 0.35);
+        }
+
+        .tok-medium {
+            color: #cbd5e1;
+            background: rgba(148, 163, 184, 0.12);
+            border-color: rgba(148, 163, 184, 0.28);
+        }
+
+        .tok-homoglyph {
+            color: #fde68a;
+            background: rgba(245, 158, 11, 0.18);
+            border-bottom: 1px dashed #f59e0b;
+            border-radius: 3px;
+            padding: 0 2px;
+        }
+
+        .result-actions {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.6rem;
+        }
+
+        /* Details Audit Panel */
+        .empty-state {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.78125rem;
+            color: #71717a;
+            padding: 2rem 1rem;
+            text-align: center;
+            border: 1px dashed rgba(255, 255, 255, 0.08);
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0.015);
+        }
+
+        .inspect-list {
+            margin: 0 0 0.85rem;
+            padding: 0.75rem 0.85rem;
+            border-radius: 8px;
+            background: rgba(8, 9, 12, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            max-height: 16.5rem;
+            overflow-y: auto;
+            user-select: text;
+            -webkit-user-select: text;
+            scrollbar-width: thin;
+            scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+        }
+
+        .inspect-section {
+            padding-bottom: 0.7rem;
+            margin-bottom: 0.7rem;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+        }
+
+        .inspect-section:last-child {
+            padding-bottom: 0;
+            margin-bottom: 0;
+            border-bottom: none;
+        }
+
+        .inspect-sec-title {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 11px;
+            color: #94a3b8;
+            text-transform: lowercase;
+            letter-spacing: 0.04em;
+            margin-bottom: 0.4rem;
+        }
+
+        .inspect-row {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            gap: 0.65rem;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 11px;
+            line-height: 1.5;
+            margin-bottom: 0.25rem;
+        }
+
+        .inspect-row:last-child {
+            margin-bottom: 0;
+        }
+
+        .inspect-key {
+            color: #e4e4e7;
+            word-break: break-word;
+        }
+
+        .inspect-key.is-critical {
+            color: #fca5a5;
+        }
+
+        .inspect-key.is-high {
+            color: #fcd34d;
+        }
+
+        .inspect-val {
+            color: #71717a;
+            text-align: right;
+            flex-shrink: 0;
+        }
+
+        .inspect-clean-note {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75rem;
+            color: #34d399;
+            margin: 0;
+        }
+
+        /* About Panel Styling (matches peter-stewart.com) */
+        .about-body {
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+            font-size: 0.875rem;
+            font-weight: 300;
+            line-height: 1.625;
+            color: #d4d4d8;
+            margin-bottom: 1.5rem;
+        }
+
+        .about-body p {
+            margin: 0;
+        }
+
+        @media (min-width: 640px) {
+            .about-body {
+                font-size: 15px;
+            }
+        }
+
+        .about-focus {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75rem;
+            color: #a1a1aa;
+            letter-spacing: 0.025em;
+            padding-bottom: 1.5rem;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .about-footer-row {
+            margin-top: 1.25rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        /* Utility */
+        .hidden {
+            display: none !important;
+        }
+
+        /* Bottom-Center Footer Credit (exact peter-stewart.com) */
+        .site-footer {
+            position: fixed;
+            bottom: 1rem;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 15;
+            text-align: center;
+            white-space: nowrap;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.25rem;
+            pointer-events: none;
+        }
+
+        .footer-credit {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10.5px;
+            letter-spacing: 0.04em;
+            color: rgba(148, 163, 184, 0.35);
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Signature Floating Dots Canvas -->
+    <canvas id="dotsCanvas" class="fixed inset-0 w-full h-full z-0"></canvas>
+    <div class="fixed inset-0 vignette pointer-events-none z-0"></div>
+
+    <!-- Top Navigation Bar -->
+    <header class="site-header">
+        <button id="logo-home" type="button" class="logo-ps" aria-label="CanaryScan Home">
+            ps.
+        </button>
+    </header>
+
+    <!-- Main 100vh Stage -->
+    <main class="main-stage">
+        <div class="stage-wrapper">
+            <div class="tool-heading">
+                <h1 class="tool-title">CanaryScan</h1>
+                <p class="tool-subtitle">Detect &amp; scrub invisible Unicode watermarks and homoglyphs.</p>
+            </div>
+
+            <div class="frosted-card">
+                <div class="card-topbar">
+                    <div class="mode-tabs" role="tablist" aria-label="CanaryScan views">
+                        <button id="tab-scan" type="button" class="mode-tab active" data-switch-view="scan" role="tab" aria-selected="true">Scan</button>
+                        <button id="tab-details" type="button" class="mode-tab" data-switch-view="details" role="tab" aria-selected="false">Details</button>
+                        <button id="tab-about" type="button" class="mode-tab" data-switch-view="about" role="tab" aria-selected="false">About</button>
+                    </div>
+                </div>
+
+                <div class="card-body">
+
+                    <!-- 1. SCAN PANEL -->
+                    <section id="view-scan" class="tab-panel active" role="tabpanel" aria-labelledby="tab-scan">
+                        <div class="field-group">
+                            <div class="field-label-row">
+                                <label class="field-label" for="scan-input">source text</label>
+                                <div class="field-actions">
+                                    <button id="load-sample-btn" type="button" class="inline-link-btn">load sample</button>
+                                    <button id="upload-txt-btn" type="button" class="inline-link-btn">upload .txt</button>
+                                    <button id="clear-input-btn" type="button" class="inline-link-btn">clear</button>
+                                </div>
+                            </div>
+
+                            <input id="file-input" class="file-input-hidden" type="file" accept=".txt,.md,.eml,.csv,.json,.html,.xml,text/*">
+
+                            <textarea id="scan-input" class="glass-textarea" placeholder="Paste leaked text, emails, messages, or drop a text file here..."></textarea>
+
+                            <div class="input-stats-row">
+                                <span id="input-char-meta" class="field-meta">0 chars</span>
+                                <span class="field-meta">100% browser-local</span>
+                            </div>
+                        </div>
+
+                        <div class="options-box">
+                            <label class="option-toggle" for="opt-homoglyphs">
+                                <input id="opt-homoglyphs" type="checkbox" checked>
+                                <span>Replace mixed-script homoglyphs</span>
+                            </label>
+                            <label class="option-toggle" for="opt-whitespace">
+                                <input id="opt-whitespace" type="checkbox" checked>
+                                <span>Normalize exotic spaces &amp; smart punctuation</span>
+                            </label>
+                        </div>
+
+                        <div class="action-row">
+                            <button id="scrub-copy-btn" type="button" class="btn-primary" disabled>Scrub &amp; Copy Clean</button>
+                            <span id="scan-status" class="status-line" role="status" aria-live="polite"></span>
+                        </div>
+
+                        <div id="scan-result" class="result-box hidden">
+                            <div class="result-header">
+                                <div id="scan-badges" class="result-badges">
+                                    <span id="scan-verdict-badge" class="tag-badge"></span>
+                                </div>
+                            </div>
+
+                            <div id="decoded-callout" class="meta-warning hidden"></div>
+
+                            <div id="annotated-preview" class="annotated-box" aria-label="Annotated character preview"></div>
+
+                            <div class="result-actions">
+                                <button id="apply-scrub-btn" type="button" class="btn-primary">Apply Scrub to Box</button>
+                                <button id="download-clean-btn" type="button" class="btn-ghost">Download .txt</button>
+                                <button id="view-details-btn" type="button" class="btn-ghost">Inspect Details &rarr;</button>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- 2. DETAILS PANEL -->
+                    <section id="view-details" class="tab-panel" role="tabpanel" aria-labelledby="tab-details">
+                        <div id="details-empty" class="empty-state">
+                            Paste or load text in the Scan tab to view the codepoint breakdown.
+                        </div>
+
+                        <div id="details-content" class="hidden">
+                            <div class="result-header">
+                                <div id="details-badges" class="result-badges"></div>
+                            </div>
+
+                            <div id="details-list" class="inspect-list"></div>
+
+                            <div class="result-actions">
+                                <button id="copy-audit-btn" type="button" class="btn-primary">Copy Audit Report</button>
+                                <button id="back-to-scan-btn" type="button" class="btn-ghost">&larr; Back to Scan</button>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- 3. ABOUT PANEL -->
+                    <section id="view-about" class="tab-panel" role="tabpanel" aria-labelledby="tab-about">
+                        <div class="about-body">
+                            <p>
+                                Organizations and adversaries frequently embed invisible Unicode canary traps inside memos, emails, and documents—using zero-width binary sequences, Unicode Tag ASCII blocks (U+E0000–U+E007F), variation-selector steganography, or mixed-script Cyrillic/Greek lookalikes—to trace leaks back to a specific recipient.
+                            </p>
+                            <p>
+                                CanaryScan also detects Trojan Source bidirectional (Bidi) overrides and exotic whitespace markers, attempts automatic decoding of hidden Tag and binary zero-width payloads, and scrubs everything cleanly without mangling legitimate non-Latin documents.
+                            </p>
+                            <p>
+                                Every scan, decode, and sanitization step runs strictly in memory inside your browser—nothing is ever transmitted or logged.
+                            </p>
+                        </div>
+
+                        <div class="about-focus">
+                            Zero-Width Detection &middot; Homoglyph Audit &middot; Unicode Tag Decoder &middot; Zero-Upload
+                        </div>
+
+                        <div class="about-footer-row">
+                            <span class="field-meta">100% browser-local</span>
+                        </div>
+                    </section>
+
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Bottom-Center Footer Credit -->
+    <footer class="site-footer">
+        <span class="footer-credit">
+            Designed by 4lch3my&trade; - Copyright 2026
+        </span>
+    </footer>
+
+    <script>
+        /* -----------------------------------------------------------------
+         * Signature Floating Dots Background (Subtle & Crisp)
+         * ----------------------------------------------------------------- */
+        const canvas = document.getElementById('dotsCanvas');
+        const ctx = canvas.getContext('2d');
+
+        let width = window.innerWidth;
+        let height = window.innerHeight;
+        let dots = [];
+
+        const mouse = {
+            x: null,
+            y: null,
+            radius: 150
+        };
+
+        class Dot {
+            constructor() {
+                this.x = Math.random() * width;
+                this.y = Math.random() * height;
+                // Calm, understated floating motion
+                this.vx = (Math.random() - 0.5) * 0.35;
+                this.vy = (Math.random() - 0.5) * 0.35;
+                // Clean, small dots without oversized halos
+                this.radius = Math.random() * 1.5 + 0.7;
+                this.alpha = Math.random() * 0.35 + 0.2;
+            }
+
+            update() {
+                this.x += this.vx;
+                this.y += this.vy;
+
+                if (this.x < 0) this.x = width;
+                if (this.x > width) this.x = 0;
+                if (this.y < 0) this.y = height;
+                if (this.y > height) this.y = 0;
+            }
+
+            draw() {
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.fillStyle = `rgba(228, 233, 242, ${this.alpha})`;
+                ctx.fill();
+            }
+        }
+
+        function initDots() {
+            width = window.innerWidth;
+            height = window.innerHeight;
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            canvas.width = width * dpr;
+            canvas.height = height * dpr;
+            ctx.scale(dpr, dpr);
+
+            const count = Math.min(90, Math.max(45, Math.floor((width * height) / 18000)));
+            dots = [];
+            for (let i = 0; i < count; i++) {
+                dots.push(new Dot());
+            }
+        }
+
+        function drawConnections() {
+            const maxDistance = 135;
+            const maxDistSq = maxDistance * maxDistance;
+
+            for (let i = 0; i < dots.length; i++) {
+                for (let j = i + 1; j < dots.length; j++) {
+                    const dx = dots[i].x - dots[j].x;
+                    const dy = dots[i].y - dots[j].y;
+                    const distSq = dx * dx + dy * dy;
+
+                    if (distSq < maxDistSq) {
+                        const opacity = (1 - distSq / maxDistSq) * 0.11;
+                        ctx.beginPath();
+                        ctx.moveTo(dots[i].x, dots[i].y);
+                        ctx.lineTo(dots[j].x, dots[j].y);
+                        ctx.strokeStyle = `rgba(210, 218, 230, ${opacity})`;
+                        ctx.lineWidth = 0.6;
+                        ctx.stroke();
+                    }
+                }
+
+                // Gentle cursor tether lines
+                if (mouse.x !== null && mouse.y !== null) {
+                    const mdx = dots[i].x - mouse.x;
+                    const mdy = dots[i].y - mouse.y;
+                    const mDistSq = mdx * mdx + mdy * mdy;
+                    const mMaxSq = mouse.radius * mouse.radius;
+
+                    if (mDistSq < mMaxSq) {
+                        const mOpacity = (1 - mDistSq / mMaxSq) * 0.22;
+                        ctx.beginPath();
+                        ctx.moveTo(dots[i].x, dots[i].y);
+                        ctx.lineTo(mouse.x, mouse.y);
+                        ctx.strokeStyle = `rgba(228, 233, 242, ${mOpacity})`;
+                        ctx.lineWidth = 0.7;
+                        ctx.stroke();
+                    }
+                }
+            }
+        }
+
+        function animate() {
+            ctx.clearRect(0, 0, width, height);
+
+            for (let i = 0; i < dots.length; i++) {
+                dots[i].update();
+                dots[i].draw();
+            }
+
+            drawConnections();
+            requestAnimationFrame(animate);
+        }
+
+        window.addEventListener('mousemove', (e) => {
+            mouse.x = e.clientX;
+            mouse.y = e.clientY;
+        });
+
+        window.addEventListener('mouseout', () => {
+            mouse.x = null;
+            mouse.y = null;
+        });
+
+        window.addEventListener('resize', initDots);
+
+        window.addEventListener('load', function () {
+            initDots();
+            animate();
+        });
+    </script>
+
+    <script>
+        (function () {
+            'use strict';
+
+            const utf8Decoder = new TextDecoder('utf-8', { fatal: false });
+
+            function formatCodePoint(cp) {
+                return 'U+' + cp.toString(16).toUpperCase().padStart(4, '0');
+            }
+
+            // Bidi Control Characters (Trojan Source & Directionality Overrides)
+            const BIDI_MAP = {
+                0x061c: { tag: 'ALM', name: 'ARABIC LETTER MARK' },
+                0x200e: { tag: 'LRM', name: 'LEFT-TO-RIGHT MARK' },
+                0x200f: { tag: 'RLM', name: 'RIGHT-TO-LEFT MARK' },
+                0x202a: { tag: 'LRE', name: 'LEFT-TO-RIGHT EMBEDDING' },
+                0x202b: { tag: 'RLE', name: 'RIGHT-TO-LEFT EMBEDDING' },
+                0x202c: { tag: 'PDF', name: 'POP DIRECTIONAL FORMATTING' },
+                0x202d: { tag: 'LRO', name: 'LEFT-TO-RIGHT OVERRIDE' },
+                0x202e: { tag: 'RLO', name: 'RIGHT-TO-LEFT OVERRIDE' },
+                0x2066: { tag: 'LRI', name: 'LEFT-TO-RIGHT ISOLATE' },
+                0x2067: { tag: 'RLI', name: 'RIGHT-TO-LEFT ISOLATE' },
+                0x2068: { tag: 'FSI', name: 'FIRST STRONG ISOLATE' },
+                0x2069: { tag: 'PDI', name: 'POP DIRECTIONAL ISOLATE' }
+            };
+
+            // Zero-Width & Invisible Format Joiners
+            const ZERO_WIDTH_MAP = {
+                0x00ad: { tag: 'SHY', name: 'SOFT HYPHEN' },
+                0x034f: { tag: 'CGJ', name: 'COMBINING GRAPHEME JOINER' },
+                0x115f: { tag: 'HCF', name: 'HANGUL CHOSEONG FILLER' },
+                0x1160: { tag: 'HJF', name: 'HANGUL JUNGSEONG FILLER' },
+                0x17b4: { tag: 'KIVAQ', name: 'KHMER VOWEL INHERENT AQ' },
+                0x17b5: { tag: 'KIVAA', name: 'KHMER VOWEL INHERENT AA' },
+                0x180e: { tag: 'MVS', name: 'MONGOLIAN VOWEL SEPARATOR' },
+                0x200b: { tag: 'ZWSP', name: 'ZERO WIDTH SPACE' },
+                0x200c: { tag: 'ZWNJ', name: 'ZERO WIDTH NON-JOINER' },
+                0x200d: { tag: 'ZWJ', name: 'ZERO WIDTH JOINER' },
+                0x2060: { tag: 'WJ', name: 'WORD JOINER' },
+                0x2061: { tag: 'FA', name: 'FUNCTION APPLICATION' },
+                0x2062: { tag: 'IT', name: 'INVISIBLE TIMES' },
+                0x2063: { tag: 'IS', name: 'INVISIBLE SEPARATOR' },
+                0x2064: { tag: 'IP', name: 'INVISIBLE PLUS' },
+                0x3164: { tag: 'HF', name: 'HANGUL FILLER' },
+                0xfeff: { tag: 'BOM', name: 'ZERO WIDTH NO-BREAK SPACE (BOM)' },
+                0xffa0: { tag: 'HWHF', name: 'HALFWIDTH HANGUL FILLER' }
+            };
+
+            // Exotic Whitespace
+            const EXOTIC_SPACE_MAP = {
+                0x00a0: { tag: 'NBSP', name: 'NO-BREAK SPACE', replace: ' ' },
+                0x1680: { tag: 'OGSP', name: 'OGHAM SPACE MARK', replace: ' ' },
+                0x2000: { tag: 'ENQD', name: 'EN QUAD', replace: ' ' },
+                0x2001: { tag: 'EMQD', name: 'EM QUAD', replace: ' ' },
+                0x2002: { tag: 'ENSP', name: 'EN SPACE', replace: ' ' },
+                0x2003: { tag: 'EMSP', name: 'EM SPACE', replace: ' ' },
+                0x2004: { tag: '3/EM', name: 'THREE-PER-EM SPACE', replace: ' ' },
+                0x2005: { tag: '4/EM', name: 'FOUR-PER-EM SPACE', replace: ' ' },
+                0x2006: { tag: '6/EM', name: 'SIX-PER-EM SPACE', replace: ' ' },
+                0x2007: { tag: 'FIGSP', name: 'FIGURE SPACE', replace: ' ' },
+                0x2008: { tag: 'PUNCSP', name: 'PUNCTUATION SPACE', replace: ' ' },
+                0x2009: { tag: 'THINSP', name: 'THIN SPACE', replace: ' ' },
+                0x200a: { tag: 'HAIRSP', name: 'HAIR SPACE', replace: ' ' },
+                0x2028: { tag: 'LSEP', name: 'LINE SEPARATOR', replace: '\n' },
+                0x2029: { tag: 'PSEP', name: 'PARAGRAPH SEPARATOR', replace: '\n' },
+                0x202f: { tag: 'NNBSP', name: 'NARROW NO-BREAK SPACE', replace: ' ' },
+                0x205f: { tag: 'MMSP', name: 'MEDIUM MATHEMATICAL SPACE', replace: ' ' },
+                0x3000: { tag: 'IDSP', name: 'IDEOGRAPHIC SPACE', replace: ' ' }
+            };
+
+            // Smart / Typographic Punctuation Normalization (for scrubbing when enabled)
+            const SMART_PUNCT_MAP = {
+                0x2018: "'", // LEFT SINGLE QUOTATION MARK
+                0x2019: "'", // RIGHT SINGLE QUOTATION MARK
+                0x201a: "'", // SINGLE LOW-9 QUOTATION MARK
+                0x201b: "'", // SINGLE HIGH-REVERSED-9 QUOTATION MARK
+                0x201c: '"', // LEFT DOUBLE QUOTATION MARK
+                0x201d: '"', // RIGHT DOUBLE QUOTATION MARK
+                0x201e: '"', // DOUBLE LOW-9 QUOTATION MARK
+                0x201f: '"', // DOUBLE HIGH-REVERSED-9 QUOTATION MARK
+                0x2010: '-', // HYPHEN
+                0x2011: '-', // NON-BREAKING HYPHEN
+                0x2012: '-', // FIGURE DASH
+                0x2013: '-', // EN DASH
+                0x2014: '-', // EM DASH
+                0x2026: '...' // HORIZONTAL ELLIPSIS
+            };
+
+            // Curated Confusable / Homoglyph Map (Cyrillic, Greek, Armenian, Punctuation)
+            const HOMOGLYPH_MAP = {
+                // Cyrillic Uppercase
+                0x0410: { ascii: 'A', script: 'Cyrillic', name: 'CYRILLIC CAPITAL LETTER A' },
+                0x0412: { ascii: 'B', script: 'Cyrillic', name: 'CYRILLIC CAPITAL LETTER VE' },
+                0x0421: { ascii: 'C', script: 'Cyrillic', name: 'CYRILLIC CAPITAL LETTER ES' },
+                0x0415: { ascii: 'E', script: 'Cyrillic', name: 'CYRILLIC CAPITAL LETTER IE' },
+                0x041d: { ascii: 'H', script: 'Cyrillic', name: 'CYRILLIC CAPITAL LETTER EN' },
+                0x0406: { ascii: 'I', script: 'Cyrillic', name: 'CYRILLIC CAPITAL LETTER BYELORUSSIAN-UKRAINIAN I' },
+                0x0408: { ascii: 'J', script: 'Cyrillic', name: 'CYRILLIC CAPITAL LETTER JE' },
+                0x041a: { ascii: 'K', script: 'Cyrillic', name: 'CYRILLIC CAPITAL LETTER KA' },
+                0x041c: { ascii: 'M', script: 'Cyrillic', name: 'CYRILLIC CAPITAL LETTER EM' },
+                0x041e: { ascii: 'O', script: 'Cyrillic', name: 'CYRILLIC CAPITAL LETTER O' },
+                0x0420: { ascii: 'P', script: 'Cyrillic', name: 'CYRILLIC CAPITAL LETTER ER' },
+                0x0405: { ascii: 'S', script: 'Cyrillic', name: 'CYRILLIC CAPITAL LETTER DZE' },
+                0x0422: { ascii: 'T', script: 'Cyrillic', name: 'CYRILLIC CAPITAL LETTER TE' },
+                0x0425: { ascii: 'X', script: 'Cyrillic', name: 'CYRILLIC CAPITAL LETTER HA' },
+                0x04ae: { ascii: 'Y', script: 'Cyrillic', name: 'CYRILLIC CAPITAL LETTER STRAIGHT U' },
+                // Cyrillic Lowercase
+                0x0430: { ascii: 'a', script: 'Cyrillic', name: 'CYRILLIC SMALL LETTER A' },
+                0x0441: { ascii: 'c', script: 'Cyrillic', name: 'CYRILLIC SMALL LETTER ES' },
+                0x0501: { ascii: 'd', script: 'Cyrillic', name: 'CYRILLIC SMALL LETTER KOMI DE' },
+                0x0435: { ascii: 'e', script: 'Cyrillic', name: 'CYRILLIC SMALL LETTER IE' },
+                0x0456: { ascii: 'i', script: 'Cyrillic', name: 'CYRILLIC SMALL LETTER BYELORUSSIAN-UKRAINIAN I' },
+                0x0458: { ascii: 'j', script: 'Cyrillic', name: 'CYRILLIC SMALL LETTER JE' },
+                0x043a: { ascii: 'k', script: 'Cyrillic', name: 'CYRILLIC SMALL LETTER KA' },
+                0x043e: { ascii: 'o', script: 'Cyrillic', name: 'CYRILLIC SMALL LETTER O' },
+                0x0440: { ascii: 'p', script: 'Cyrillic', name: 'CYRILLIC SMALL LETTER ER' },
+                0x0455: { ascii: 's', script: 'Cyrillic', name: 'CYRILLIC SMALL LETTER DZE' },
+                0x0445: { ascii: 'x', script: 'Cyrillic', name: 'CYRILLIC SMALL LETTER HA' },
+                0x0443: { ascii: 'y', script: 'Cyrillic', name: 'CYRILLIC SMALL LETTER U' },
+                0x04bb: { ascii: 'h', script: 'Cyrillic', name: 'CYRILLIC SMALL LETTER SHHA' },
+                0x04cf: { ascii: 'l', script: 'Cyrillic', name: 'CYRILLIC SMALL LETTER PALOCHKA' },
+                0x04c0: { ascii: 'I', script: 'Cyrillic', name: 'CYRILLIC LETTER PALOCHKA' },
+                0x0454: { ascii: 'e', script: 'Cyrillic', name: 'CYRILLIC SMALL LETTER UKRAINIAN IE' },
+                // Greek Uppercase
+                0x0391: { ascii: 'A', script: 'Greek', name: 'GREEK CAPITAL LETTER ALPHA' },
+                0x0392: { ascii: 'B', script: 'Greek', name: 'GREEK CAPITAL LETTER BETA' },
+                0x0395: { ascii: 'E', script: 'Greek', name: 'GREEK CAPITAL LETTER EPSILON' },
+                0x0396: { ascii: 'Z', script: 'Greek', name: 'GREEK CAPITAL LETTER ZETA' },
+                0x0397: { ascii: 'H', script: 'Greek', name: 'GREEK CAPITAL LETTER ETA' },
+                0x0399: { ascii: 'I', script: 'Greek', name: 'GREEK CAPITAL LETTER IOTA' },
+                0x039a: { ascii: 'K', script: 'Greek', name: 'GREEK CAPITAL LETTER KAPPA' },
+                0x039c: { ascii: 'M', script: 'Greek', name: 'GREEK CAPITAL LETTER MU' },
+                0x039d: { ascii: 'N', script: 'Greek', name: 'GREEK CAPITAL LETTER NU' },
+                0x039f: { ascii: 'O', script: 'Greek', name: 'GREEK CAPITAL LETTER OMICRON' },
+                0x03a1: { ascii: 'P', script: 'Greek', name: 'GREEK CAPITAL LETTER RHO' },
+                0x03a4: { ascii: 'T', script: 'Greek', name: 'GREEK CAPITAL LETTER TAU' },
+                0x03a5: { ascii: 'Y', script: 'Greek', name: 'GREEK CAPITAL LETTER UPSILON' },
+                0x03a7: { ascii: 'X', script: 'Greek', name: 'GREEK CAPITAL LETTER CHI' },
+                // Greek Lowercase & Punctuation
+                0x03b1: { ascii: 'a', script: 'Greek', name: 'GREEK SMALL LETTER ALPHA' },
+                0x03b9: { ascii: 'i', script: 'Greek', name: 'GREEK SMALL LETTER IOTA' },
+                0x03ba: { ascii: 'k', script: 'Greek', name: 'GREEK SMALL LETTER KAPPA' },
+                0x03bd: { ascii: 'v', script: 'Greek', name: 'GREEK SMALL LETTER NU' },
+                0x03bf: { ascii: 'o', script: 'Greek', name: 'GREEK SMALL LETTER OMICRON' },
+                0x03c1: { ascii: 'p', script: 'Greek', name: 'GREEK SMALL LETTER RHO' },
+                0x03c5: { ascii: 'u', script: 'Greek', name: 'GREEK SMALL LETTER UPSILON' },
+                0x03f2: { ascii: 'c', script: 'Greek', name: 'GREEK LUNATE SIGMA SYMBOL' },
+                0x037e: { ascii: ';', script: 'Greek', name: 'GREEK QUESTION MARK', alwaysFlag: true },
+                // Armenian
+                0x0570: { ascii: 'h', script: 'Armenian', name: 'ARMENIAN SMALL LETTER HO' },
+                0x0578: { ascii: 'n', script: 'Armenian', name: 'ARMENIAN SMALL LETTER VO' },
+                0x0585: { ascii: 'o', script: 'Armenian', name: 'ARMENIAN SMALL LETTER OH' },
+                0x057d: { ascii: 'u', script: 'Armenian', name: 'ARMENIAN SMALL LETTER SEH' },
+                // Latin Extensions / Roman Numerals
+                0x2170: { ascii: 'i', script: 'Symbol', name: 'SMALL ROMAN NUMERAL ONE' },
+                0x2160: { ascii: 'I', script: 'Symbol', name: 'ROMAN NUMERAL ONE' },
+                0x0131: { ascii: 'i', script: 'LatinExt', name: 'LATIN SMALL LETTER DOTLESS I' },
+                0x0251: { ascii: 'a', script: 'LatinExt', name: 'LATIN SMALL LETTER ALPHA' },
+                0x0261: { ascii: 'g', script: 'LatinExt', name: 'LATIN SMALL LETTER SCRIPT G' },
+                0x2019: null // Handled by smart punctuation only
+            };
+
+            function isEmojiLike(cp) {
+                return (
+                    (cp >= 0x1f300 && cp <= 0x1faff) ||
+                    (cp >= 0x2600 && cp <= 0x27bf) ||
+                    (cp >= 0x2300 && cp <= 0x23ff) ||
+                    (cp >= 0x2b00 && cp <= 0x2bff) ||
+                    cp === 0x200d ||
+                    cp === 0xfe0f
+                );
+            }
+
+            function isAsciiLatin(cp) {
+                return (cp >= 0x41 && cp <= 0x5a) || (cp >= 0x61 && cp <= 0x7a);
+            }
+
+            function isLetterCp(cp) {
+                if (isAsciiLatin(cp)) return true;
+                if (cp >= 0x00c0 && cp <= 0x024f) return true;
+                if (cp >= 0x0370 && cp <= 0x052f) return true;
+                if (cp >= 0x0530 && cp <= 0x058f) return true;
+                return false;
+            }
+
+            function isWordCharCp(cp) {
+                return isLetterCp(cp) || (cp >= 0x30 && cp <= 0x39) || cp === 0x5f;
+            }
+
+            function getHomoglyphInfo(cp) {
+                if (cp >= 0xff01 && cp <= 0xff5e) {
+                    const asciiChar = String.fromCharCode(cp - 0xfee0);
+                    return {
+                        ascii: asciiChar,
+                        script: 'Fullwidth',
+                        name: `FULLWIDTH ${asciiChar}`,
+                        alwaysFlag: true
+                    };
+                }
+                const entry = HOMOGLYPH_MAP[cp];
+                return entry || null;
+            }
+
+            function isControlChar(cp) {
+                if (cp === 0x09 || cp === 0x0a || cp === 0x0d) return false;
+                return (cp >= 0x00 && cp <= 0x1f) || cp === 0x7f || (cp >= 0x80 && cp <= 0x9f);
+            }
+
+            function getControlInfo(cp) {
+                const names = {
+                    0x00: ['NUL', 'NULL'],
+                    0x07: ['BEL', 'BELL'],
+                    0x08: ['BS', 'BACKSPACE'],
+                    0x0b: ['VT', 'LINE TABULATION'],
+                    0x0c: ['FF', 'FORM FEED'],
+                    0x1b: ['ESC', 'ESCAPE'],
+                    0x7f: ['DEL', 'DELETE']
+                };
+                const entry = names[cp];
+                if (entry) return { tag: entry[0], name: entry[1] };
+                return {
+                    tag: `C${cp.toString(16).toUpperCase().padStart(2, '0')}`,
+                    name: `CONTROL ${formatCodePoint(cp)}`
+                };
+            }
+
+            function isPrintableAsciiBytes(bytes) {
+                if (!bytes || bytes.length === 0) return false;
+                for (let i = 0; i < bytes.length; i++) {
+                    const b = bytes[i];
+                    if (b === 0x09 || b === 0x0a || b === 0x0d) continue;
+                    if (b < 0x20 || b > 0x7e) return false;
+                }
+                return true;
+            }
+
+            function decodeZeroWidthCluster(runChars) {
+                const unique = [...new Set(runChars.map((r) => r.cp))];
+                if (unique.length !== 2 || runChars.length < 8) return null;
+
+                const byteCount = Math.floor(runChars.length / 8);
+                const usableLen = byteCount * 8;
+
+                for (let zeroIdx = 0; zeroIdx < 2; zeroIdx++) {
+                    const oneCp = unique[1 - zeroIdx];
+                    const bytes = new Uint8Array(byteCount);
+                    for (let b = 0; b < byteCount; b++) {
+                        let val = 0;
+                        for (let bit = 0; bit < 8; bit++) {
+                            const bitVal = runChars[b * 8 + bit].cp === oneCp ? 1 : 0;
+                            val = (val << 1) | bitVal;
+                        }
+                        bytes[b] = val;
+                    }
+                    if (isPrintableAsciiBytes(bytes)) {
+                        const text = utf8Decoder.decode(bytes);
+                        return {
+                            type: 'Zero-Width Binary ASCII',
+                            decoded: text,
+                            bitLength: usableLen
+                        };
+                    }
+                }
+                return null;
+            }
+
+            function decodeVariationCluster(cps) {
+                if (cps.length < 2) return null;
+                const bytes = [];
+                for (let i = 0; i < cps.length; i++) {
+                    const cp = cps[i];
+                    if (cp >= 0xfe00 && cp <= 0xfe0f) {
+                        bytes.push(cp - 0xfe00);
+                    } else if (cp >= 0xe0100 && cp <= 0xe01ef) {
+                        bytes.push(cp - 0xe0100 + 16);
+                    }
+                }
+                if (bytes.length < 2) return null;
+                const arr = new Uint8Array(bytes);
+                if (isPrintableAsciiBytes(arr)) {
+                    return {
+                        type: 'Variation Selector Payload',
+                        decoded: utf8Decoder.decode(arr),
+                        bitLength: arr.length * 8
+                    };
+                }
+                return null;
+            }
+
+            function scanText(text) {
+                if (typeof text !== 'string' || text.length === 0) {
+                    return {
+                        totalCodepoints: 0,
+                        findings: [],
+                        byIndex: new Map(),
+                        categoryCounts: {},
+                        uniqueSummary: [],
+                        homoglyphWords: [],
+                        decodedPayloads: [],
+                        stylometryHints: [],
+                        riskLevel: 'Clean'
+                    };
+                }
+
+                // 1. Tokenize codepoints with UTF-16 index & line/col
+                const tokens = [];
+                let line = 1;
+                let col = 1;
+                let latinCount = 0;
+                let totalLetters = 0;
+
+                for (let i = 0; i < text.length;) {
+                    const cp = text.codePointAt(i);
+                    const unitLen = cp > 0xffff ? 2 : 1;
+                    const raw = text.slice(i, i + unitLen);
+                    tokens.push({ index: i, unitLen, cp, raw, line, col });
+
+                    if (isAsciiLatin(cp)) latinCount++;
+                    if (isLetterCp(cp)) totalLetters++;
+
+                    if (cp === 0x0a) {
+                        line++;
+                        col = 1;
+                    } else {
+                        col++;
+                    }
+                    i += unitLen;
+                }
+
+                const predominantlyLatin = totalLetters > 0 && (latinCount / totalLetters) >= 0.7;
+
+                // 2. Identify word spans for smart mixed-script homoglyph heuristic
+                const homoglyphWords = [];
+                const flaggedHomoglyphIndices = new Set();
+
+                let wStart = -1;
+                const flushWord = (endIdx) => {
+                    if (wStart < 0) return;
+                    let hasLatin = false;
+                    let hasConfusable = false;
+                    const wordTokens = [];
+
+                    for (let k = wStart; k < endIdx; k++) {
+                        const tok = tokens[k];
+                        wordTokens.push(tok);
+                        if (isAsciiLatin(tok.cp)) hasLatin = true;
+                        const hg = getHomoglyphInfo(tok.cp);
+                        if (hg && !hg.alwaysFlag) hasConfusable = true;
+                    }
+
+                    const isPureShortConfusableInLatin =
+                        !hasLatin &&
+                        hasConfusable &&
+                        predominantlyLatin &&
+                        wordTokens.length <= 4 &&
+                        wordTokens.every((t) => {
+                            const h = getHomoglyphInfo(t.cp);
+                            return h && !h.alwaysFlag;
+                        });
+
+                    if (hasConfusable && (hasLatin || isPureShortConfusableInLatin)) {
+                        let annotatedWord = '';
+                        let normalizedWord = '';
+                        for (let k = 0; k < wordTokens.length; k++) {
+                            const wt = wordTokens[k];
+                            const hg = getHomoglyphInfo(wt.cp);
+                            if (hg && !hg.alwaysFlag) {
+                                flaggedHomoglyphIndices.add(wt.index);
+                                annotatedWord += `[${wt.raw}->${hg.ascii}]`;
+                                normalizedWord += hg.ascii;
+                            } else {
+                                annotatedWord += wt.raw;
+                                normalizedWord += wt.raw;
+                            }
+                        }
+                        homoglyphWords.push({
+                            line: wordTokens[0].line,
+                            col: wordTokens[0].col,
+                            annotated: annotatedWord,
+                            normalized: normalizedWord
+                        });
+                    }
+                    wStart = -1;
+                };
+
+                for (let k = 0; k < tokens.length; k++) {
+                    const tok = tokens[k];
+                    // Ignore zero-width chars inside words so split homoglyph words still group
+                    if (ZERO_WIDTH_MAP[tok.cp] && wStart >= 0) continue;
+                    if (isWordCharCp(tok.cp)) {
+                        if (wStart < 0) wStart = k;
+                    } else {
+                        flushWord(k);
+                    }
+                }
+                flushWord(tokens.length);
+
+                // 3. Classify every codepoint
+                const findings = [];
+                const byIndex = new Map();
+                const categoryCounts = {};
+                const uniqueMap = new Map();
+                const decodedPayloads = [];
+
+                let tagRun = [];
+                let zwRun = [];
+                let vsRun = [];
+
+                const flushTagRun = () => {
+                    if (tagRun.length > 0) {
+                        const decoded = tagRun.map((c) => c).join('');
+                        if (decoded.trim().length > 0 || decoded.length >= 2) {
+                            decodedPayloads.push({
+                                type: 'Unicode Tag ASCII',
+                                decoded,
+                                bitLength: tagRun.length * 7
+                            });
+                        }
+                        tagRun = [];
+                    }
+                };
+
+                const flushZwRun = () => {
+                    if (zwRun.length >= 2) {
+                        const decoded = decodeZeroWidthCluster(zwRun);
+                        if (decoded) {
+                            decodedPayloads.push(decoded);
+                        } else {
+                            const syms = [...new Set(zwRun.map((r) => r.tag))].join('/');
+                            decodedPayloads.push({
+                                type: 'Zero-Width Binary Cluster',
+                                decoded: `${zwRun.length} invisible bits (${syms})`,
+                                bitLength: zwRun.length
+                            });
+                        }
+                    }
+                    zwRun = [];
+                };
+
+                const flushVsRun = () => {
+                    if (vsRun.length >= 2) {
+                        const decoded = decodeVariationCluster(vsRun);
+                        if (decoded) {
+                            decodedPayloads.push(decoded);
+                        }
+                    }
+                    vsRun = [];
+                };
+
+                const recordFinding = (tok, category, severity, tag, name, replacement) => {
+                    const item = {
+                        index: tok.index,
+                        unitLen: tok.unitLen,
+                        cp: tok.cp,
+                        raw: tok.raw,
+                        line: tok.line,
+                        col: tok.col,
+                        category,
+                        severity,
+                        tag,
+                        name,
+                        replacement
+                    };
+                    findings.push(item);
+                    byIndex.set(tok.index, item);
+                    categoryCounts[category] = (categoryCounts[category] || 0) + 1;
+
+                    let u = uniqueMap.get(tok.cp);
+                    if (!u) {
+                        u = {
+                            cp: tok.cp,
+                            code: formatCodePoint(tok.cp),
+                            category,
+                            severity,
+                            tag,
+                            name,
+                            count: 0,
+                            locations: []
+                        };
+                        uniqueMap.set(tok.cp, u);
+                    }
+                    u.count++;
+                    if (u.locations.length < 5) {
+                        u.locations.push(`${tok.line}:${tok.col}`);
+                    }
+                };
+
+                for (let k = 0; k < tokens.length; k++) {
+                    const tok = tokens[k];
+                    const cp = tok.cp;
+                    const prevTok = k > 0 ? tokens[k - 1] : null;
+                    const nextTok = k + 1 < tokens.length ? tokens[k + 1] : null;
+
+                    // Unicode Tags (U+E0000 - U+E007F)
+                    if (cp >= 0xe0000 && cp <= 0xe007f) {
+                        flushZwRun();
+                        flushVsRun();
+                        let tagLabel = 'TAG';
+                        if (cp === 0xe0001) tagLabel = 'TAG:LANG';
+                        else if (cp === 0xe007f) tagLabel = 'TAG:END';
+                        else if (cp >= 0xe0020 && cp <= 0xe007e) {
+                            const ch = String.fromCharCode(cp - 0xe0000);
+                            tagLabel = ch === ' ' ? 'TAG:SP' : `TAG:${ch}`;
+                            tagRun.push(ch);
+                        }
+                        recordFinding(tok, 'tag', 'critical', tagLabel, `UNICODE TAG ${formatCodePoint(cp)}`, '');
+                        continue;
+                    }
+                    flushTagRun();
+
+                    // Variation Selectors (U+FE00-FE0F, U+E0100-E01EF)
+                    if ((cp >= 0xfe00 && cp <= 0xfe0f) || (cp >= 0xe0100 && cp <= 0xe01ef)) {
+                        flushZwRun();
+                        const isEmojiPresentation = (cp === 0xfe0f || cp === 0xfe0e) &&
+                            prevTok && isEmojiLike(prevTok.cp) &&
+                            !(nextTok && ((nextTok.cp >= 0xfe00 && nextTok.cp <= 0xfe0f) || (nextTok.cp >= 0xe0100 && nextTok.cp <= 0xe01ef)));
+                        if (isEmojiPresentation) {
+                            flushVsRun();
+                            continue;
+                        }
+                        const vsIdx = cp <= 0xfe0f ? (cp - 0xfe00 + 1) : (cp - 0xe0100 + 17);
+                        vsRun.push(cp);
+                        recordFinding(tok, 'variation', 'high', `VS${vsIdx}`, `VARIATION SELECTOR-${vsIdx}`, '');
+                        continue;
+                    }
+                    flushVsRun();
+
+                    // Bidi Controls
+                    if (BIDI_MAP[cp]) {
+                        flushZwRun();
+                        const info = BIDI_MAP[cp];
+                        recordFinding(tok, 'bidi', 'critical', info.tag, info.name, '');
+                        continue;
+                    }
+
+                    // Zero-Width & Invisible Joiners
+                    if (ZERO_WIDTH_MAP[cp]) {
+                        if (cp === 0x200d && prevTok && nextTok && isEmojiLike(prevTok.cp) && isEmojiLike(nextTok.cp)) {
+                            flushZwRun();
+                            continue;
+                        }
+                        const info = ZERO_WIDTH_MAP[cp];
+                        if (cp === 0x200b || cp === 0x200c || cp === 0x200d || cp === 0x2060 || cp === 0xfeff) {
+                            zwRun.push({ cp, tag: info.tag });
+                        } else {
+                            flushZwRun();
+                        }
+                        recordFinding(tok, 'zero-width', 'high', info.tag, info.name, '');
+                        continue;
+                    }
+                    flushZwRun();
+
+                    // Exotic Whitespace
+                    if (EXOTIC_SPACE_MAP[cp]) {
+                        const info = EXOTIC_SPACE_MAP[cp];
+                        recordFinding(tok, 'whitespace', 'medium', info.tag, info.name, info.replace);
+                        continue;
+                    }
+
+                    // Unsafe Control Chars
+                    if (isControlChar(cp)) {
+                        const info = getControlInfo(cp);
+                        recordFinding(tok, 'control', 'medium', info.tag, info.name, '');
+                        continue;
+                    }
+
+                    // Homoglyphs
+                    const hg = getHomoglyphInfo(cp);
+                    if (hg && (hg.alwaysFlag || flaggedHomoglyphIndices.has(tok.index))) {
+                        recordFinding(tok, 'homoglyph', 'high', `->${hg.ascii}`, `${hg.name} (${hg.script})`, hg.ascii);
+                    }
+                }
+
+                flushTagRun();
+                flushZwRun();
+                flushVsRun();
+
+                // Passive stylometry hints
+                const stylometryHints = [];
+                if (/\.  \S/.test(text)) {
+                    stylometryHints.push('Double spaces after periods detected (classic spacing canary)');
+                }
+                if (/[\u2018\u2019\u201c\u201d]/.test(text)) {
+                    stylometryHints.push('Curly/smart quotes present (normalized when whitespace option is active)');
+                }
+                if (/\r\n/.test(text) && /[^\r]\n/.test(text)) {
+                    stylometryHints.push('Mixed CRLF and LF line endings detected');
+                }
+
+                let riskLevel = 'Clean';
+                if (findings.length > 0) {
+                    const hasCritical = (categoryCounts.bidi || 0) > 0 ||
+                        (categoryCounts.tag || 0) > 0 ||
+                        decodedPayloads.length > 0;
+                    if (hasCritical) {
+                        riskLevel = 'High — Active Canary';
+                    } else if ((categoryCounts['zero-width'] || 0) > 0 || (categoryCounts.homoglyph || 0) > 0 || (categoryCounts.variation || 0) > 0) {
+                        riskLevel = 'Elevated';
+                    } else {
+                        riskLevel = 'Low';
+                    }
+                }
+
+                return {
+                    totalCodepoints: tokens.length,
+                    findings,
+                    byIndex,
+                    categoryCounts,
+                    uniqueSummary: [...uniqueMap.values()],
+                    homoglyphWords,
+                    decodedPayloads,
+                    stylometryHints,
+                    riskLevel
+                };
+            }
+
+            function scrubText(text, options) {
+                const opts = options || {};
+                const replaceHomoglyphs = opts.replaceHomoglyphs !== false;
+                const normalizeWhitespace = opts.normalizeWhitespace !== false;
+
+                const scan = scanText(text);
+                let removedCount = 0;
+                let replacedHomoglyphs = 0;
+                let normalizedSpaces = 0;
+                let out = '';
+
+                for (let i = 0; i < text.length;) {
+                    const cp = text.codePointAt(i);
+                    const unitLen = cp > 0xffff ? 2 : 1;
+                    const raw = text.slice(i, i + unitLen);
+                    const finding = scan.byIndex.get(i);
+
+                    if (finding) {
+                        if (finding.category === 'homoglyph') {
+                            if (replaceHomoglyphs) {
+                                out += finding.replacement;
+                                replacedHomoglyphs++;
+                            } else {
+                                out += raw;
+                            }
+                        } else if (finding.category === 'whitespace') {
+                            if (normalizeWhitespace) {
+                                out += finding.replacement;
+                                normalizedSpaces++;
+                            } else {
+                                out += raw;
+                            }
+                        } else {
+                            // bidi, tag, zero-width, variation, control -> strip completely
+                            removedCount++;
+                        }
+                    } else if (normalizeWhitespace && SMART_PUNCT_MAP[cp]) {
+                        out += SMART_PUNCT_MAP[cp];
+                        normalizedSpaces++;
+                    } else {
+                        out += raw;
+                    }
+
+                    i += unitLen;
+                }
+
+                const afterScan = scanText(out);
+                return {
+                    cleaned: out,
+                    removedCount,
+                    replacedHomoglyphs,
+                    normalizedSpaces,
+                    verifiedClean: afterScan.findings.length === 0,
+                    afterScan
+                };
+            }
+
+            function encodeUnicodeTagAscii(str) {
+                let out = '';
+                for (let i = 0; i < str.length; i++) {
+                    out += String.fromCodePoint(0xe0000 + str.charCodeAt(i));
+                }
+                return out;
+            }
+
+            function getSampleText() {
+                const tagWatermark = encodeUnicodeTagAscii('LEAK-ID-409');
+                const zwBinary = '\u200B\u200C\u200B\u200B\u200C\u200C\u200B\u200C' + // 'M' (01001101)
+                    '\u200B\u200C\u200B\u200B\u200B\u200B\u200C\u200B'; // 'J' (01001010)
+                return (
+                    `INTERNAL MEMO${tagWatermark} — Q4 c\u043Enfidenti\u0430l brief.\n` +
+                    `Do not forward p\u0430yroll${zwBinary} drafts outside the\u00A0committee.\n` +
+                    `Verify file: report_\u202Egpj.exe\u202C before publishing.`
+                );
+            }
+
+            window.CanaryEngine = Object.freeze({
+                scanText,
+                scrubText,
+                getSampleText,
+                formatCodePoint
+            });
+        })();
+    </script>
+
+    <script>
+        (function () {
+            'use strict';
+
+            const engine = window.CanaryEngine;
+
+            const state = {
+                activeView: 'scan',
+                lastToolView: 'scan',
+                lastScan: null,
+                auditReportText: ''
+            };
+
+            const els = {
+                logoHome: document.getElementById('logo-home'),
+
+                viewScan: document.getElementById('view-scan'),
+                viewDetails: document.getElementById('view-details'),
+                viewAbout: document.getElementById('view-about'),
+
+                scanInput: document.getElementById('scan-input'),
+                fileInput: document.getElementById('file-input'),
+                loadSampleBtn: document.getElementById('load-sample-btn'),
+                uploadTxtBtn: document.getElementById('upload-txt-btn'),
+                clearInputBtn: document.getElementById('clear-input-btn'),
+                inputCharMeta: document.getElementById('input-char-meta'),
+                optHomoglyphs: document.getElementById('opt-homoglyphs'),
+                optWhitespace: document.getElementById('opt-whitespace'),
+                scrubCopyBtn: document.getElementById('scrub-copy-btn'),
+                scanStatus: document.getElementById('scan-status'),
+
+                scanResult: document.getElementById('scan-result'),
+                scanBadges: document.getElementById('scan-badges'),
+                scanVerdictBadge: document.getElementById('scan-verdict-badge'),
+                decodedCallout: document.getElementById('decoded-callout'),
+                annotatedPreview: document.getElementById('annotated-preview'),
+                applyScrubBtn: document.getElementById('apply-scrub-btn'),
+                downloadCleanBtn: document.getElementById('download-clean-btn'),
+                viewDetailsBtn: document.getElementById('view-details-btn'),
+
+                detailsEmpty: document.getElementById('details-empty'),
+                detailsContent: document.getElementById('details-content'),
+                detailsBadges: document.getElementById('details-badges'),
+                detailsList: document.getElementById('details-list'),
+                copyAuditBtn: document.getElementById('copy-audit-btn'),
+                backToScanBtn: document.getElementById('back-to-scan-btn')
+            };
+
+            function setStatus(el, message, tone) {
+                el.textContent = message || '';
+                el.classList.remove('is-success', 'is-warning', 'is-error');
+                if (tone) {
+                    el.classList.add(`is-${tone}`);
+                }
+            }
+
+            function setView(viewName) {
+                if (viewName === 'about' && state.activeView === 'about') {
+                    viewName = state.lastToolView;
+                }
+
+                state.activeView = viewName;
+                if (viewName === 'scan' || viewName === 'details') {
+                    state.lastToolView = viewName;
+                }
+
+                const panels = {
+                    scan: els.viewScan,
+                    details: els.viewDetails,
+                    about: els.viewAbout
+                };
+
+                Object.keys(panels).forEach((key) => {
+                    panels[key].classList.toggle('active', key === viewName);
+                });
+
+                document.querySelectorAll('[data-switch-view]').forEach((tab) => {
+                    const isActive = tab.dataset.switchView === viewName;
+                    tab.classList.toggle('active', isActive);
+                    tab.setAttribute('aria-selected', String(isActive));
+                });
+            }
+
+            function getScrubOptions() {
+                return {
+                    replaceHomoglyphs: els.optHomoglyphs.checked,
+                    normalizeWhitespace: els.optWhitespace.checked
+                };
+            }
+
+            function appendBadge(parent, label, toneClass) {
+                const span = document.createElement('span');
+                span.className = `tag-badge${toneClass ? ` ${toneClass}` : ''}`;
+                span.textContent = label;
+                parent.appendChild(span);
+            }
+
+            function renderAnnotatedPreview(text, scan) {
+                els.annotatedPreview.textContent = '';
+                const frag = document.createDocumentFragment();
+                let plainBuffer = '';
+
+                const flushPlain = () => {
+                    if (plainBuffer.length > 0) {
+                        frag.appendChild(document.createTextNode(plainBuffer));
+                        plainBuffer = '';
+                    }
+                };
+
+                for (let i = 0; i < text.length;) {
+                    const cp = text.codePointAt(i);
+                    const unitLen = cp > 0xffff ? 2 : 1;
+                    const raw = text.slice(i, i + unitLen);
+                    const finding = scan.byIndex.get(i);
+
+                    if (finding) {
+                        flushPlain();
+                        const pill = document.createElement('span');
+                        if (finding.category === 'homoglyph') {
+                            pill.className = 'tok-homoglyph';
+                            pill.textContent = raw;
+                            pill.title = `${engine.formatCodePoint(finding.cp)} ${finding.name} -> ${finding.replacement}`;
+                        } else {
+                            const sevClass = finding.severity === 'critical'
+                                ? 'tok-critical'
+                                : (finding.severity === 'high' ? 'tok-high' : 'tok-medium');
+                            pill.className = `tok-pill ${sevClass}`;
+                            pill.textContent = `[${finding.tag}]`;
+                            pill.title = `${engine.formatCodePoint(finding.cp)} ${finding.name} (line ${finding.line}:${finding.col})`;
+                        }
+                        frag.appendChild(pill);
+                    } else {
+                        plainBuffer += raw;
+                    }
+                    i += unitLen;
+                }
+
+                flushPlain();
+                els.annotatedPreview.appendChild(frag);
+            }
+
+            function renderDetailsPanel(scan) {
+                if (!scan || scan.totalCodepoints === 0) {
+                    els.detailsEmpty.classList.remove('hidden');
+                    els.detailsContent.classList.add('hidden');
+                    state.auditReportText = '';
+                    return;
+                }
+
+                els.detailsEmpty.classList.add('hidden');
+                els.detailsContent.classList.remove('hidden');
+
+                els.detailsBadges.textContent = '';
+                appendBadge(els.detailsBadges, `${scan.totalCodepoints.toLocaleString()} codepoints`, '');
+                appendBadge(
+                    els.detailsBadges,
+                    `${scan.findings.length} ${scan.findings.length === 1 ? 'finding' : 'findings'}`,
+                    scan.findings.length === 0 ? 'is-verified' : 'is-warn'
+                );
+
+                const riskTone = scan.riskLevel === 'Clean'
+                    ? 'is-verified'
+                    : (scan.riskLevel.startsWith('High') ? 'is-danger' : 'is-warn');
+                appendBadge(els.detailsBadges, scan.riskLevel, riskTone);
+
+                els.detailsList.textContent = '';
+                const reportLines = [
+                    'CanaryScan Audit Report',
+                    `Total codepoints: ${scan.totalCodepoints}`,
+                    `Findings: ${scan.findings.length}`,
+                    `Risk level: ${scan.riskLevel}`,
+                    ''
+                ];
+
+                if (scan.findings.length === 0 && scan.stylometryHints.length === 0) {
+                    const cleanP = document.createElement('p');
+                    cleanP.className = 'inspect-clean-note';
+                    cleanP.textContent = 'No invisible watermarks, Bidi controls, Unicode tags, variation selectors, or mixed-script homoglyphs detected.';
+                    els.detailsList.appendChild(cleanP);
+                    reportLines.push('Status: Clean text.');
+                    state.auditReportText = reportLines.join('\n');
+                    return;
+                }
+
+                const addSection = (title, rows) => {
+                    const sec = document.createElement('div');
+                    sec.className = 'inspect-section';
+                    const heading = document.createElement('div');
+                    heading.className = 'inspect-sec-title';
+                    heading.textContent = title;
+                    sec.appendChild(heading);
+
+                    reportLines.push(`[${title}]`);
+                    for (let i = 0; i < rows.length; i++) {
+                        const r = rows[i];
+                        const rowEl = document.createElement('div');
+                        rowEl.className = 'inspect-row';
+
+                        const keyEl = document.createElement('span');
+                        keyEl.className = `inspect-key${r.tone ? ` is-${r.tone}` : ''}`;
+                        keyEl.textContent = r.key;
+
+                        const valEl = document.createElement('span');
+                        valEl.className = 'inspect-val';
+                        valEl.textContent = r.val;
+
+                        rowEl.appendChild(keyEl);
+                        rowEl.appendChild(valEl);
+                        sec.appendChild(rowEl);
+                        reportLines.push(`  ${r.key}${r.val ? ` (${r.val})` : ''}`);
+                    }
+                    reportLines.push('');
+                    els.detailsList.appendChild(sec);
+                };
+
+                if (scan.decodedPayloads.length > 0) {
+                    addSection(
+                        'decoded hidden payloads',
+                        scan.decodedPayloads.map((p) => ({
+                            key: `${p.type}: "${p.decoded}"`,
+                            val: `${p.bitLength} bits`,
+                            tone: 'critical'
+                        }))
+                    );
+                }
+
+                if (scan.uniqueSummary.length > 0) {
+                    addSection(
+                        'flagged codepoints',
+                        scan.uniqueSummary.map((u) => ({
+                            key: `${u.code} [${u.tag}] ${u.name}`,
+                            val: `${u.count}x @ ${u.locations.join(', ')}${u.count > u.locations.length ? '…' : ''}`,
+                            tone: u.severity === 'critical' ? 'critical' : (u.severity === 'high' ? 'high' : '')
+                        }))
+                    );
+                }
+
+                if (scan.homoglyphWords.length > 0) {
+                    addSection(
+                        'mixed-script homoglyph words',
+                        scan.homoglyphWords.map((hw) => ({
+                            key: `${hw.annotated} -> ${hw.normalized}`,
+                            val: `${hw.line}:${hw.col}`,
+                            tone: 'high'
+                        }))
+                    );
+                }
+
+                if (scan.stylometryHints.length > 0) {
+                    addSection(
+                        'passive stylometry hints',
+                        scan.stylometryHints.map((hint) => ({
+                            key: hint,
+                            val: 'info',
+                            tone: ''
+                        }))
+                    );
+                }
+
+                state.auditReportText = reportLines.join('\n');
+            }
+
+            function runScan() {
+                const text = els.scanInput.value;
+                if (!text || text.length === 0) {
+                    state.lastScan = null;
+                    els.inputCharMeta.textContent = '0 chars';
+                    els.scrubCopyBtn.disabled = true;
+                    els.scanResult.classList.add('hidden');
+                    setStatus(els.scanStatus, '');
+                    renderDetailsPanel(null);
+                    return;
+                }
+
+                const scan = engine.scanText(text);
+                state.lastScan = scan;
+
+                els.inputCharMeta.textContent = `${scan.totalCodepoints.toLocaleString()} codepoints`;
+                els.scrubCopyBtn.disabled = false;
+
+                // Rebuild category badges
+                els.scanBadges.textContent = '';
+                const totalFindings = scan.findings.length;
+
+                if (totalFindings === 0) {
+                    appendBadge(els.scanBadges, 'Clean Text', 'is-verified');
+                    els.scanResult.classList.remove('is-warning', 'is-danger');
+                    els.scanResult.classList.add('is-success');
+                    setStatus(els.scanStatus, 'No hidden watermarks found.', 'success');
+                } else {
+                    const isCritical = scan.riskLevel.startsWith('High');
+                    appendBadge(
+                        els.scanBadges,
+                        `${totalFindings} ${totalFindings === 1 ? 'anomaly' : 'anomalies'}`,
+                        isCritical ? 'is-danger' : 'is-warn'
+                    );
+                    els.scanResult.classList.remove('is-success', 'is-warning', 'is-danger');
+                    els.scanResult.classList.add(isCritical ? 'is-danger' : 'is-warning');
+
+                    const catLabels = [
+                        ['tag', 'Unicode Tags', 'is-danger'],
+                        ['bidi', 'Bidi Control', 'is-danger'],
+                        ['variation', 'Variation Stego', 'is-danger'],
+                        ['zero-width', 'Zero-Width', 'is-warn'],
+                        ['homoglyph', 'Homoglyphs', 'is-warn'],
+                        ['whitespace', 'Exotic Spaces', ''],
+                        ['control', 'Control Chars', '']
+                    ];
+
+                    for (let i = 0; i < catLabels.length; i++) {
+                        const [key, label, tone] = catLabels[i];
+                        const count = scan.categoryCounts[key];
+                        if (count) {
+                            appendBadge(els.scanBadges, `${label} (${count})`, tone);
+                        }
+                    }
+
+                    setStatus(
+                        els.scanStatus,
+                        isCritical ? 'Active watermark or Bidi override detected.' : 'Suspicious characters detected.',
+                        isCritical ? 'error' : 'warning'
+                    );
+                }
+
+                if (scan.decodedPayloads.length > 0) {
+                    const first = scan.decodedPayloads[0];
+                    const extra = scan.decodedPayloads.length > 1 ? ` (+${scan.decodedPayloads.length - 1} more in Details)` : '';
+                    els.decodedCallout.textContent = `Hidden Payload Decoded (${first.type}): "${first.decoded}"${extra}`;
+                    els.decodedCallout.classList.remove('hidden');
+                } else {
+                    els.decodedCallout.classList.add('hidden');
+                    els.decodedCallout.textContent = '';
+                }
+
+                renderAnnotatedPreview(text, scan);
+                els.scanResult.classList.remove('hidden');
+                renderDetailsPanel(scan);
+            }
+
+            async function copyTextSafe(text) {
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    await navigator.clipboard.writeText(text);
+                    return;
+                }
+                const temp = document.createElement('textarea');
+                temp.value = text;
+                temp.setAttribute('readonly', '');
+                temp.style.position = 'fixed';
+                temp.style.opacity = '0';
+                document.body.appendChild(temp);
+                temp.select();
+                document.execCommand('copy');
+                document.body.removeChild(temp);
+            }
+
+            async function handleScrubAndCopy() {
+                const text = els.scanInput.value;
+                if (!text) return;
+
+                const res = engine.scrubText(text, getScrubOptions());
+                try {
+                    await copyTextSafe(res.cleaned);
+                    const totalFixed = res.removedCount + res.replacedHomoglyphs + res.normalizedSpaces;
+                    setStatus(
+                        els.scanStatus,
+                        totalFixed > 0
+                            ? `Copied clean text (${totalFixed} scrubbed).`
+                            : 'Copied clean text (no changes needed).',
+                        'success'
+                    );
+                } catch (err) {
+                    setStatus(els.scanStatus, 'Clipboard blocked — use Apply Scrub or Download .txt.', 'warning');
+                }
+            }
+
+            function handleApplyScrub() {
+                const text = els.scanInput.value;
+                if (!text) return;
+
+                const res = engine.scrubText(text, getScrubOptions());
+                els.scanInput.value = res.cleaned;
+                runScan();
+                const totalFixed = res.removedCount + res.replacedHomoglyphs + res.normalizedSpaces;
+                setStatus(
+                    els.scanStatus,
+                    totalFixed > 0 ? `Scrubbed ${totalFixed} character(s) in place.` : 'Already clean.',
+                    'success'
+                );
+            }
+
+            function handleDownloadClean() {
+                const text = els.scanInput.value;
+                if (!text) return;
+
+                const res = engine.scrubText(text, getScrubOptions());
+                const blob = new Blob([res.cleaned], { type: 'text/plain;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = 'canaryscan_clean.txt';
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+            }
+
+            function loadTextFile(file) {
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = function () {
+                    els.scanInput.value = typeof reader.result === 'string' ? reader.result : '';
+                    runScan();
+                };
+                reader.onerror = function () {
+                    setStatus(els.scanStatus, 'Failed to read text file.', 'error');
+                };
+                reader.readAsText(file, 'utf-8');
+            }
+
+            function initNavigation() {
+                els.logoHome.addEventListener('click', () => setView('scan'));
+
+                document.querySelectorAll('[data-switch-view]').forEach((btn) => {
+                    btn.addEventListener('click', () => setView(btn.dataset.switchView));
+                });
+
+                document.addEventListener('click', (e) => {
+                    if (state.activeView === 'about') {
+                        if (
+                            !e.target.closest('.frosted-card') &&
+                            !e.target.closest('header') &&
+                            !e.target.closest('footer')
+                        ) {
+                            setView(state.lastToolView);
+                        }
+                    }
+                });
+
+                window.addEventListener('keydown', (e) => {
+                    if (e.key === 'Escape' && state.activeView === 'about') {
+                        setView(state.lastToolView);
+                    }
+                });
+            }
+
+            function initDragAndDrop() {
+                ['dragenter', 'dragover'].forEach((evt) => {
+                    els.scanInput.addEventListener(evt, (e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        els.scanInput.classList.add('is-dragover');
+                    });
+                });
+
+                ['dragleave', 'dragend'].forEach((evt) => {
+                    els.scanInput.addEventListener(evt, (e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        els.scanInput.classList.remove('is-dragover');
+                    });
+                });
+
+                els.scanInput.addEventListener('drop', (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    els.scanInput.classList.remove('is-dragover');
+                    const files = e.dataTransfer && e.dataTransfer.files;
+                    if (files && files.length > 0) {
+                        loadTextFile(files[0]);
+                    }
+                });
+            }
+
+            function init() {
+                initNavigation();
+                initDragAndDrop();
+
+                els.scanInput.addEventListener('input', runScan);
+
+                els.loadSampleBtn.addEventListener('click', () => {
+                    els.scanInput.value = engine.getSampleText();
+                    runScan();
+                });
+
+                els.uploadTxtBtn.addEventListener('click', () => {
+                    els.fileInput.click();
+                });
+
+                els.fileInput.addEventListener('change', () => {
+                    if (els.fileInput.files && els.fileInput.files.length > 0) {
+                        loadTextFile(els.fileInput.files[0]);
+                        els.fileInput.value = '';
+                    }
+                });
+
+                els.clearInputBtn.addEventListener('click', () => {
+                    els.scanInput.value = '';
+                    runScan();
+                    els.scanInput.focus();
+                });
+
+                els.scrubCopyBtn.addEventListener('click', handleScrubAndCopy);
+                els.applyScrubBtn.addEventListener('click', handleApplyScrub);
+                els.downloadCleanBtn.addEventListener('click', handleDownloadClean);
+                els.viewDetailsBtn.addEventListener('click', () => setView('details'));
+                els.backToScanBtn.addEventListener('click', () => setView('scan'));
+
+                els.copyAuditBtn.addEventListener('click', async () => {
+                    if (!state.auditReportText) return;
+                    try {
+                        await copyTextSafe(state.auditReportText);
+                        const orig = els.copyAuditBtn.textContent;
+                        els.copyAuditBtn.textContent = 'Copied';
+                        setTimeout(() => {
+                            els.copyAuditBtn.textContent = orig;
+                        }, 1400);
+                    } catch (err) {
+                        // Ignore copy failure
+                    }
+                });
+            }
+
+            init();
+        })();
+    </script>
+</body>
+</html>
